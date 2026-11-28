@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { LayoutGrid, Trello } from 'lucide-react';
+import { AlertCircle, LayoutGrid, Trello } from 'lucide-react';
 import { Topbar } from '@/components/topbar';
 import { KanbanBoard } from '@/components/kanban-board';
 import { OnboardingModal } from '@/components/onboarding-modal';
@@ -20,6 +20,8 @@ export function AppShell({ children }: AppShellProps) {
   const { board } = useActiveBoard();
   const onboardingCompleted = useKanbanStore((state) => state.onboardingCompleted);
   const hydrateWorkspace = useKanbanStore((state) => state.hydrateWorkspace);
+  const loadError = useKanbanStore((state) => state.loadError);
+  const clearLoadError = useKanbanStore((state) => state.clearLoadError);
   const [showSplash, setShowSplash] = useState(true);
 
   useEffect(() => {
@@ -28,7 +30,9 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   useEffect(() => {
-    void hydrateWorkspace().catch(() => undefined);
+    // hydrateWorkspace handles its own errors (sets loadError + toast),
+    // so it never rejects; no catch needed here.
+    void hydrateWorkspace();
   }, [hydrateWorkspace]);
 
   const activeBoardBackground = board?.background ?? PREMIUM_DEFAULT_BACKGROUND;
@@ -98,6 +102,29 @@ export function AppShell({ children }: AppShellProps) {
         >
           <main className="flex min-w-0 flex-1 flex-col">
             <Topbar />
+            {loadError ? (
+              <div className="mx-3 mt-2 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-400/40 bg-rose-500/25 px-4 py-3 text-rose-50 shadow-soft backdrop-blur-xl md:mx-4" role="alert">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <p className="flex-1 text-sm font-medium leading-6">
+                  Couldn&apos;t load your boards from the server — you&apos;re seeing sample data and changes won&apos;t be saved.
+                  <span className="block text-xs text-rose-100/80">{loadError}</span>
+                </p>
+                <button
+                  type="button"
+                  className="rounded-xl bg-white/20 px-3 py-1.5 text-sm font-semibold transition hover:bg-white/30"
+                  onClick={() => void hydrateWorkspace()}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl px-2 py-1.5 text-sm font-medium text-rose-100/80 transition hover:bg-white/10"
+                  onClick={clearLoadError}
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             <div className="flex min-h-0 flex-1 px-3 pb-3 pt-2 md:px-4 md:pb-4">
               {children ?? <KanbanBoard />}
             </div>
