@@ -111,11 +111,16 @@ const cardMemberDeleteSchema = z.object({
 
 cardsRouter.post('/lists/:listId/cards', validate(cardCreateSchema), postCard);
 cardsRouter.get('/cards', getCards);
+// Literal routes must be registered before the parameterized /cards/:id
+// routes below: Express matches in registration order, and PATCH
+// /cards/reorder would otherwise be swallowed by PATCH /cards/:id
+// (id = 'reorder'), bypassing the reorder validation and returning 500
+// from the card-update handler instead of the expected 400.
+cardsRouter.patch('/cards/reorder', validate(cardReorderSchema), patchCardsReorder);
+cardsRouter.patch('/lists/reorder', validate(listReorderSchema), patchListsReorder);
 cardsRouter.patch('/cards/:id', patchCard);
 cardsRouter.post('/cards/:id/archive', archiveCard);
 cardsRouter.delete('/cards/:id', removeCard);
-cardsRouter.patch('/cards/reorder', validate(cardReorderSchema), patchCardsReorder);
-cardsRouter.patch('/lists/reorder', validate(listReorderSchema), patchListsReorder);
 
 cardsRouter.get('/labels', getLabels);
 cardsRouter.post('/labels', validate(labelSchema), postLabel);
