@@ -272,11 +272,16 @@ npm install
 
 # 🔐 Environment Variables
 
-Create a `.env` file in the root directory.
+API — create `.env` inside `apps/api/`:
 
 ```env
 DATABASE_URL="mysql://USER:PASSWORD@HOST:3306/trelloban"
+CORS_ORIGINS="http://localhost:3000,https://clinquant-starship-7b9d1d.netlify.app"
+```
 
+Frontend — create `.env.local` inside `apps/web/`:
+
+```env
 NEXT_PUBLIC_API_URL="http://localhost:4000"
 ```
 
@@ -369,6 +374,53 @@ Controller → Service → Prisma → MySQL
 * Checklist updates
 * Member assignment
 * Activity logging
+
+## Endpoints
+
+Base URL: `https://trelloban-api.onrender.com/api` (locally `http://localhost:4000/api`).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/health` | Service health check (no database needed) |
+| GET | `/api/boards` | List all boards, with lists, cards, labels and members |
+| POST | `/api/boards` | Create a board |
+| GET | `/api/boards/:boardId` | Get one board |
+| PATCH | `/api/boards/:boardId` | Update board title / description / visibility / background |
+| PUT | `/api/boards/:boardId/state` | Replace a board's full state (lists, cards, order) |
+| DELETE | `/api/boards/:boardId` | Delete a board |
+| POST | `/api/boards/:boardId/lists` | Create a list on a board |
+| GET | `/api/cards` | List cards |
+| POST | `/api/lists/:listId/cards` | Create a card in a list |
+| PATCH | `/api/cards/:id` | Update a card |
+| POST | `/api/cards/:id/archive` | Archive a card |
+| DELETE | `/api/cards/:id` | Delete a card |
+| PATCH | `/api/cards/reorder` | Reorder cards across lists |
+| PATCH | `/api/lists/reorder` | Reorder lists on a board |
+| GET | `/api/labels` | List labels |
+| POST | `/api/labels` | Create a label |
+| PATCH | `/api/labels/:id` | Update a label |
+| DELETE | `/api/labels/:id` | Delete a label |
+| POST | `/api/checklist` | Create a checklist item |
+| PATCH | `/api/checklist/:id` | Update a checklist item |
+| DELETE | `/api/checklist/:id` | Delete a checklist item |
+| GET | `/api/members` | List members |
+| POST | `/api/cards/:id/members` | Assign a member to a card |
+| DELETE | `/api/cards/:id/members/:memberId` | Remove a member from a card |
+
+> Note: every endpoint except `/api/health` and the `400` validation responses needs a
+> working MySQL database (`DATABASE_URL`). If the database is unreachable the API
+> returns `500` and the frontend shows a visible notice while it keeps working on
+> sample data.
+
+# ⚠️ Known limitations
+
+* **No authentication yet.** Anyone with the live link can read and edit the shared
+  workspace. Sign-in and per-user workspaces are planned, not built — see
+  Future Improvements.
+* **Live demo database:** the Render API's hosted database connection is being set
+  up. Until it is live, the deployed frontend shows sample boards with a visible
+  notice, and edits are kept locally. Run it locally (see Local Development Setup)
+  with your own MySQL database for full persistence.
 
 ---
 
