@@ -65,6 +65,8 @@ type KanbanStore = KanbanState & {
   toasts: Toast[];
   mobileSidebarOpen: boolean;
   hydrateWorkspace: () => Promise<void>;
+  loadError: string | null;
+  clearLoadError: () => void;
   setActiveBoard: (boardId: string) => void;
   setSearch: (search: string) => void;
   setLabelFilter: (labelId: string | null) => void;
@@ -105,6 +107,24 @@ type KanbanStore = KanbanState & {
 const DEFAULT_BACKGROUND: BoardBackground = PREMIUM_DEFAULT_BACKGROUND;
 
 const boardSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+// Surface server-save failures to the user instead of swallowing them.
+// Toasts are throttled (at most one per 10s) so a down server doesn't
+// spam one per keystroke. The catch callbacks run asynchronously, after
+// the failed request settles, so calling addToast here is safe.
+let lastSyncErrorToastAt = 0;
+
+function reportSyncError(getState: () => KanbanStore) {
+  const now = Date.now();
+  if (now - lastSyncErrorToastAt < 10000) {
+    return;
+  }
+  lastSyncErrorToastAt = now;
+  getState().addToast({
+    kind: 'error',
+    message: 'Could not save your changes to the server. Your edits are kept locally — check your connection.'
+  });
+}
 
 function buildWorkspaceSnapshot(boardId: string, state: KanbanState) {
   const board = state.boards.find((entry) => entry.id === boardId);
@@ -213,7 +233,7 @@ function scheduleBoardSync(boardId: string, getState: () => KanbanStore) {
       return;
     }
 
-    void syncBoardStateRemote(boardId, snapshot as never).catch(() => undefined);
+    void syncBoardStateRemote(boardId, snapshot as never).catch(() => reportSyncError(getState));
   }, 220);
 
   boardSyncTimers.set(boardId, handle);
@@ -316,55 +336,68 @@ export const useKanbanStore = create<KanbanStore>()(
       selectedCardId: null,
       onboardingCompleted: false,
       toasts: [],
+      loadError: null,
       mobileSidebarOpen: false,
       filters: { ...DEFAULT_FILTERS },
+      clearLoadError: () => set({ loadError: null }),
       hydrateWorkspace: async () => {
-        const snapshot = await fetchWorkspaceRemote();
+        try {
+          const snapshot = await fetchWorkspaceRemote();
 
-        set((state) => {
-          const boards = snapshot.boards.map((board) => ({
-            ...board,
-            background: normalizeBoardBackground(board.background),
-            visibility: (board.visibility as BoardVisibility) ?? 'workspace',
-            createdAt: board.createdAt ?? new Date().toISOString()
-          }));
-          const cards = Object.fromEntries(
-            Object.entries(snapshot.cards).map(([cardId, card]) => [
-              cardId,
-              {
-                ...card,
-                comments: card.comments.map((comment) => ({
-                  ...comment,
-                  memberId: comment.memberId ?? undefined
-                })),
-                attachmentCount: card.attachmentCount ?? card.attachments?.length ?? 0
-              }
-            ])
-          ) as KanbanState['cards'];
-          const members = Object.fromEntries(
-            Object.entries(snapshot.members).map(([memberId, member]) => [
-              memberId,
-              {
-                id: member.id,
-                boardId: member.boardId,
-                name: member.name,
-                role: member.role ?? 'Member',
-                avatarUrl: member.avatarUrl ?? undefined
-              }
-            ])
-          ) as KanbanState['members'];
+          set((state) => {
+            const boards = snapshot.boards.map((board) => ({
+              ...board,
+              background: normalizeBoardBackground(board.background),
+              visibility: (board.visibility as BoardVisibility) ?? 'workspace',
+              createdAt: board.createdAt ?? new Date().toISOString()
+            }));
+            const cards = Object.fromEntries(
+              Object.entries(snapshot.cards).map(([cardId, card]) => [
+                cardId,
+                {
+                  ...card,
+                  comments: card.comments.map((comment) => ({
+                    ...comment,
+                    memberId: comment.memberId ?? undefined
+                  })),
+                  attachmentCount: card.attachmentCount ?? card.attachments?.length ?? 0
+                }
+              ])
+            ) as KanbanState['cards'];
+            const members = Object.fromEntries(
+              Object.entries(snapshot.members).map(([memberId, member]) => [
+                memberId,
+                {
+                  id: member.id,
+                  boardId: member.boardId,
+                  name: member.name,
+                  role: member.role ?? 'Member',
+                  avatarUrl: member.avatarUrl ?? undefined
+                }
+              ])
+            ) as KanbanState['members'];
 
-          return {
-            ...state,
-            boards,
-            lists: snapshot.lists,
-            cards,
-            labels: snapshot.labels,
-            members,
-            activeBoardId: boards.some((board) => board.id === state.activeBoardId) ? state.activeBoardId : boards[0]?.id ?? '',
-            selectedCardId: state.selectedCardId && cards[state.selectedCardId] ? state.selectedCardId : null
-          };
-        });
+            return {
+              ...state,
+              boards,
+              lists: snapshot.lists,
+              cards,
+              labels: snapshot.labels,
+              members,
+              loadError: null,
+              activeBoardId: boards.some((board) => board.id === state.activeBoardId) ? state.activeBoardId : boards[0]?.id ?? '',
+              selectedCardId: state.selectedCardId && cards[state.selectedCardId] ? state.selectedCardId : null
+            };
+          });
+        } catch (error) {
+          // The server is unreachable, returned an error, or sent data we
+          // can't use. Keep the local/sample boards, but say so visibly
+          // instead of silently showing sample data as if it were the
+          // real workspace.
+          const message = error instanceof Error ? error.message : 'Could not load your boards from the server.';
+          set({ loadError: message });
+          get().addToast({ kind: 'error', message: 'Could not load boards from the server — showing sample data. Check your connection and refresh.' });
+        }
       },
       setActiveBoard: (boardId) => set({ activeBoardId: boardId, selectedCardId: null, mobileSidebarOpen: false, filters: { ...DEFAULT_FILTERS } }),
       setSearch: (search) => set((state) => ({ filters: { ...state.filters, search } })),
@@ -467,7 +500,7 @@ export const useKanbanStore = create<KanbanStore>()(
         return get().createBoard(trimmed, boardId, options);
       },
       deleteBoard: (boardId) => {
-        void deleteBoardRemote(boardId).catch(() => undefined);
+        void deleteBoardRemote(boardId).catch(() => reportSyncError(get));
 
         set((state) => {
           const board = state.boards.find((entry) => entry.id === boardId);
@@ -510,7 +543,7 @@ export const useKanbanStore = create<KanbanStore>()(
       },
       updateBoardBackground: (boardId, background) =>
         set((state) => {
-          void updateBoardRemote(boardId, { background }).catch(() => undefined);
+          void updateBoardRemote(boardId, { background }).catch(() => reportSyncError(get));
           scheduleBoardSync(boardId, get);
           return {
             boards: state.boards.map((board) => (board.id === boardId ? { ...board, background } : board))
@@ -518,7 +551,7 @@ export const useKanbanStore = create<KanbanStore>()(
         }),
       updateBoardVisibility: (boardId, visibility) =>
         set((state) => {
-          void updateBoardRemote(boardId, { visibility }).catch(() => undefined);
+          void updateBoardRemote(boardId, { visibility }).catch(() => reportSyncError(get));
           scheduleBoardSync(boardId, get);
           return {
             boards: state.boards.map((board) => (board.id === boardId ? { ...board, visibility } : board))
@@ -630,7 +663,7 @@ export const useKanbanStore = create<KanbanStore>()(
           boards: state.boards.map((board) => (board.id === boardId ? { ...board, title: trimmed } : board))
         }));
 
-        void updateBoardRemote(boardId, { title: trimmed }).catch(() => undefined);
+        void updateBoardRemote(boardId, { title: trimmed }).catch(() => reportSyncError(get));
         scheduleBoardSync(boardId, get);
       },
       createList: (title) => {
@@ -851,7 +884,7 @@ export const useKanbanStore = create<KanbanStore>()(
           }
 
           if (patch.coverImage !== undefined) {
-            void updateCardRemote(cardId, { coverImage: patch.coverImage }).catch(() => undefined);
+            void updateCardRemote(cardId, { coverImage: patch.coverImage }).catch(() => reportSyncError(get));
           }
 
           return {
@@ -1097,7 +1130,7 @@ export const useKanbanStore = create<KanbanStore>()(
             sourceListId,
             targetListId,
             targetCardId: targetCardId ?? null
-          }).catch(() => undefined);
+          }).catch(() => reportSyncError(get));
 
           scheduleBoardSync(targetList.boardId, get);
           if (sourceListId !== targetListId) {
