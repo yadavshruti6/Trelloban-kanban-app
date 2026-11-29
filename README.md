@@ -408,19 +408,20 @@ Base URL: `https://trelloban-api.onrender.com/api` (locally `http://localhost:40
 | DELETE | `/api/cards/:id/members/:memberId` | Remove a member from a card |
 
 > Note: every endpoint except `/api/health` and the `400` validation responses needs a
-> working MySQL database (`DATABASE_URL`). If the database is unreachable the API
-> returns `500` and the frontend shows a visible notice while it keeps working on
-> sample data.
+> working MySQL database (`DATABASE_URL`). The deployed API is connected to a hosted
+> MySQL database (TiDB Cloud); if the database is unreachable the API returns `500`
+> and the frontend shows a visible notice while it keeps working on sample data.
 
 # ⚠️ Known limitations
 
 * **No authentication yet.** Anyone with the live link can read and edit the shared
   workspace. Sign-in and per-user workspaces are planned, not built — see
   Future Improvements.
-* **Live demo database:** the Render API's hosted database connection is being set
-  up. Until it is live, the deployed frontend shows sample boards with a visible
-  notice, and edits are kept locally. Run it locally (see Local Development Setup)
-  with your own MySQL database for full persistence.
+* **Live demo database:** the Render API runs against a hosted TiDB Cloud (MySQL)
+  database — the deployed frontend loads the real board and edits persist.
+  If the database is unreachable the API returns `500` and the frontend shows a
+  visible notice while it keeps working on sample data. Run it locally
+  (see Local Development Setup) with your own MySQL database for full persistence.
 
 ---
 
