@@ -6,7 +6,7 @@ export function errorHandler(error: unknown, request: Request, response: Respons
     next(error);
     return;
   }
-
+  console.error('API error', request.method, request.originalUrl, error);
   if (error instanceof HttpError) {
     response.status(error.statusCode).json({ message: error.message });
     return;
