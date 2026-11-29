@@ -3,7 +3,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 type ApiResponse<T> = { data: T };
 
 type BoardBackground = {
-  kind: string;
+  kind: 'gradient' | 'wallpaper' | 'custom';
   value: string;
   overlay: string;
 };
