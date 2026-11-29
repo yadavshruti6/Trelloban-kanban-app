@@ -411,7 +411,7 @@ export async function syncBoardState(boardId: string, snapshot: SyncSnapshot) {
         });
       }
     }
-  });
+  }, { timeout: 30000 });
 
   return getBoard(boardId);
 }
